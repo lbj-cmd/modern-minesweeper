@@ -48,6 +48,63 @@ TILE_HOVERED_COLOR = (248, 238, 187)
 
 ADJACENTS = ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1))
 
+# Game Modes -------------------------------------------------------------------
+
+GAME_MODES = {
+    'classic': 'Classic Mode',
+    'time_challenge': 'Time Challenge',
+    'survival': 'Survival Mode',
+    'puzzle': 'Puzzle Mode',
+    'custom': 'Custom Rules',
+    'coop': 'Cooperative Mode'
+}
+
+current_game_mode = 'classic'
+
+# Cooperative Mode Variables
+
+coop_current_player = 1  # Player 1 or 2
+coop_player_scores = {1: 0, 2: 0}
+
+# Time Challenge Mode Variables
+
+time_challenge_timer = 300  # 5 minutes default
+
+time_challenge_bonus = 10  # seconds bonus for revealing tiles
+
+time_challenge_penalty = 5  # seconds penalty for wrong flags
+
+# Survival Mode Variables
+
+survival_moves = 100  # limited moves
+
+survival_resource = 100  # resource level
+
+# Puzzle Mode Variables
+
+puzzle_presets = {
+    'beginner': {'map': [[0, 1, -1], [1, 2, 1], [-1, 1, 0]], 'solution': 'specific_solution_1'},
+    'intermediate': {'map': [[0, 2, -1, 1], [1, 3, -1, 1], [-1, 2, 1, 0]], 'solution': 'specific_solution_2'}
+}
+
+current_puzzle = None
+
+# Custom Rules System
+
+custom_rules = {
+    'max_time': None,
+    'max_moves': None,
+    'mine_density': 0.2,
+    'special_tiles': [],
+    'win_condition': 'classic'
+}
+
+# Logging System
+
+import logging
+
+logging.basicConfig(filename='minesweeper.log', level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+
 
 # Levels and Themes configurations --------------------------------------------
 
@@ -304,6 +361,112 @@ class Particle():
         surf.blit(self.image, self.rect)
 
 
+# Game Mode drop-down menu ---------------------------------------------------
+
+class GameModeChooser():
+    current_mode = 'classic'
+    def __init__(self):
+        c = COLOR
+        self.images = {
+            'classic': r.font.render('classic', True, c),
+            'time_challenge': r.font.render('time challenge', True, c),
+            'survival': r.font.render('survival', True, c),
+            'puzzle': r.font.render('puzzle', True, c),
+            'custom': r.font.render('custom', True, c),
+            'coop': r.font.render('cooperative', True, c)
+        }
+        self.image = pygame.Surface(WIN_SIZE, pygame.SRCALPHA)
+        self.rect = self.images['time_challenge'].get_rect()
+        self.rect.inflate_ip(32, -2)
+        self.rect.centery = 17
+        self.rect.left = 180  # Position next to difficulty chooser
+        self.expanded = False
+        self.triangle_points = tuple([(self.rect.right-10, self.rect.top+11), (self.rect.right-18, self.rect.top+11), (self.rect.right-14, self.rect.top+17)])
+        self.opt_size = self.images['time_challenge'].get_rect().height
+        self.options_name = ['classic', 'time_challenge', 'survival', 'puzzle', 'custom', 'coop']
+        self.options = {}
+        self.set_mode(self.current_mode)
+        self.hovered_color = list(pygame.colordict.THECOLORS['navyblue'])
+        self.hovered_color[3] = 200
+        self.hovered = False
+    
+    def set_mode(self, mode):
+        global current_game_mode, time_challenge_timer, survival_moves, survival_resource, current_puzzle
+        self.current_mode = mode
+        current_game_mode = mode
+        self.options = {}
+        index = 0
+        for opt in self.options_name:
+            if opt != mode:
+                self.options[index] = {
+                    'name': opt,
+                    'rect': pygame.Rect(self.rect.left, self.rect.bottom + self.opt_size*index, self.rect.width, self.opt_size),
+                    'index': index
+                }
+                index += 1
+        # Reset mode-specific variables
+        if mode == 'time_challenge':
+            time_challenge_timer = 300  # 5 minutes
+            logging.info(f"Switched to Time Challenge mode, timer: {time_challenge_timer}s")
+        elif mode == 'survival':
+            survival_moves = 100
+            survival_resource = 100
+            logging.info(f"Switched to Survival mode, moves: {survival_moves}, resource: {survival_resource}")
+        elif mode == 'puzzle':
+            current_puzzle = 'beginner'
+            load_puzzle(current_puzzle)
+            logging.info(f"Switched to Puzzle mode, puzzle: {current_puzzle}")
+        elif mode == 'custom':
+            logging.info("Switched to Custom mode")
+        elif mode == 'coop':
+            coop_current_player = 1
+            coop_player_scores = {1: 0, 2: 0}
+            logging.info("Switched to Cooperative mode")
+        else:  # classic
+            logging.info("Switched to Classic mode")
+    
+    def is_hovered_exp(self):
+        hovered = self.hovered
+        if not hovered and self.expanded:
+            for opt in self.options.values():
+                if opt['rect'].collidepoint(mouse_pos):
+                    hovered = True
+        return hovered
+    
+    def update(self):
+        if self.rect.collidepoint(mouse_pos):
+            self.hovered = True
+            if left_click:
+                self.expanded = not self.expanded
+        else:
+            self.hovered = False
+        
+        if self.expanded:
+            if left_click and not self.hovered:
+                self.expanded = False
+            if left_click:
+                for opt in self.options.values():
+                    if opt['rect'].collidepoint(mouse_pos):
+                        self.set_mode(opt['name'])
+    
+    def render(self, surface):
+        self.image.fill((0, 0, 0, 0))
+        if self.hovered:
+            pygame.draw.rect(self.image, self.hovered_color, self.rect)
+        
+        self.image.blit(self.images[self.current_mode], (self.rect.x + 5, self.rect.top - 3))
+        pygame.draw.rect(self.image, COLOR, self.rect, 2)
+        pygame.draw.polygon(self.image, COLOR, self.triangle_points)
+        
+        if self.expanded:
+            for opt in self.options.values():
+                if opt['rect'].collidepoint(mouse_pos):
+                    pygame.draw.rect(self.image, self.hovered_color, opt['rect'])
+                self.image.blit(self.images[opt['name']], (self.rect.x + 5, self.rect.bottom + self.opt_size*opt['index'] - 2))
+            pygame.draw.rect(self.image, COLOR, (self.rect.left, self.rect.bottom-2, self.rect.width, self.opt_size*5+4), 2)
+        
+        surface.blit(self.image, (0, 0))
+
 # Difficulty drop-down menu ---------------------------------------------------
 
 class DifficultyChooser():
@@ -427,6 +590,101 @@ class SwitchButton():
             pygame.draw.circle(surf, 'red', (self.rect.left + self.rect.width/3 - 3, self.rect.centery), self.rect.height/2-2)
         pygame.draw.rect(surf, COLOR, self.rect, 2, border_radius=75)
 
+
+# Custom Rules Editor ---------------------------------------------------------
+
+class CustomRulesEditor():
+    def __init__(self):
+        self.image = pygame.Surface((400, 400))
+        self.rect = self.image.get_rect(center=(WIN_SIZE[0]/2, WIN_SIZE[1]/2))
+        self.active = False
+        self.fields = {
+            'max_time': {'label': 'Max Time (s):', 'value': 300, 'type': 'number', 'rect': pygame.Rect(50, 50, 200, 30)},
+            'max_moves': {'label': 'Max Moves:', 'value': 100, 'type': 'number', 'rect': pygame.Rect(50, 100, 200, 30)},
+            'mine_density': {'label': 'Mine Density (0-1):', 'value': 0.2, 'type': 'float', 'rect': pygame.Rect(50, 150, 200, 30)},
+            'win_condition': {'label': 'Win Condition:', 'value': 'classic', 'type': 'option', 'options': ['classic', 'reveal_all', 'find_mines'], 'rect': pygame.Rect(50, 200, 200, 30)}
+        }
+        self.save_button = pygame.Rect(50, 280, 100, 30)
+        self.cancel_button = pygame.Rect(200, 280, 100, 30)
+        self.selected_field = None
+    
+    def toggle(self, state=None):
+        if state is not None:
+            self.active = state
+        else:
+            self.active = not self.active
+    
+    def update(self):
+        global custom_rules
+        if not self.active:
+            return
+        
+        for event in pygame.event.get():
+            if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 1:
+                    # Check if clicking on a field
+                    for field_name, field in self.fields.items():
+                        if field['rect'].collidepoint(event.pos[0] - self.rect.x, event.pos[1] - self.rect.y):
+                            self.selected_field = field_name
+                            logging.info(f"Custom Rules: Selected field {field_name}")
+                    # Check save button
+                    if self.save_button.collidepoint(event.pos[0] - self.rect.x, event.pos[1] - self.rect.y):
+                        # Save custom rules
+                        for field_name, field in self.fields.items():
+                            custom_rules[field_name] = field['value']
+                        logging.info(f"Custom Rules: Saved rules - {custom_rules}")
+                        self.toggle(False)
+                    # Check cancel button
+                    if self.cancel_button.collidepoint(event.pos[0] - self.rect.x, event.pos[1] - self.rect.y):
+                        self.toggle(False)
+            elif event.type == pygame.KEYDOWN and self.selected_field is not None:
+                field = self.fields[self.selected_field]
+                if field['type'] in ['number', 'float']:
+                    if event.key == pygame.K_BACKSPACE:
+                        field['value'] = max(0, field['value'] // 10)
+                    elif event.unicode.isdigit():
+                        field['value'] = field['value'] * 10 + int(event.unicode)
+                elif field['type'] == 'option' and event.key in [pygame.K_LEFT, pygame.K_RIGHT]:
+                    current_index = field['options'].index(field['value'])
+                    if event.key == pygame.K_RIGHT:
+                        new_index = (current_index + 1) % len(field['options'])
+                    else:
+                        new_index = (current_index - 1) % len(field['options'])
+                    field['value'] = field['options'][new_index]
+    
+    def render(self, surface):
+        if not self.active:
+            return
+        
+        self.image.fill((0, 0, 0, 180))
+        
+        # Render fields
+        for field_name, field in self.fields.items():
+            # Render label
+            label_img = r.font_small.render(field['label'], True, COLOR)
+            self.image.blit(label_img, (field['rect'].x - 5, field['rect'].y - 25))
+            
+            # Render field background
+            pygame.draw.rect(self.image, (50, 50, 70), field['rect'])
+            pygame.draw.rect(self.image, COLOR, field['rect'], 2)
+            
+            # Render field value
+            value_str = str(field['value'])
+            value_img = r.font_small.render(value_str, True, COLOR)
+            self.image.blit(value_img, (field['rect'].x + 5, field['rect'].y + 5))
+        
+        # Render buttons
+        pygame.draw.rect(self.image, (50, 50, 70), self.save_button)
+        pygame.draw.rect(self.image, COLOR, self.save_button, 2)
+        save_img = r.font_small.render('Save', True, COLOR)
+        self.image.blit(save_img, (self.save_button.x + 25, self.save_button.y + 5))
+        
+        pygame.draw.rect(self.image, (50, 50, 70), self.cancel_button)
+        pygame.draw.rect(self.image, COLOR, self.cancel_button, 2)
+        cancel_img = r.font_small.render('Cancel', True, COLOR)
+        self.image.blit(cancel_img, (self.cancel_button.x + 15, self.cancel_button.y + 5))
+        
+        surface.blit(self.image, self.rect)
 
 # Settings menu class ---------------------------------------------------------
 
@@ -713,10 +971,25 @@ def check_all_revealed(): # check if all tiles except mines are revealed
 
 def Win():
     global game_over, final_time
-    final_time = time()-start_time
-    game_over = True
-    if sound:
-        r.win_sound.play()
+    
+    # Verify puzzle solution if in puzzle mode
+    if current_game_mode == 'puzzle':
+        if verify_puzzle_solution():
+            final_time = time()-start_time
+            game_over = True
+            if sound:
+                r.win_sound.play()
+            logging.info(f"Puzzle mode: Win - solution verified")
+        else:
+            # Not a valid solution yet
+            logging.info(f"Puzzle mode: Invalid solution attempt")
+            return
+    else:
+        final_time = time()-start_time
+        game_over = True
+        if sound:
+            r.win_sound.play()
+        logging.info(f"{current_game_mode} mode: Win")
 
 
 def GameOver():
@@ -733,10 +1006,24 @@ def GameOver():
 
 
 def reveal(tile):
-    global first_click, start_time
+    global first_click, start_time, time_challenge_timer, survival_moves, survival_resource
     if first_click:
         first_click = False
         start_time = time()
+    
+    # Apply mode-specific logic
+    if current_game_mode == 'time_challenge':
+        # Add time bonus for revealing tiles
+        time_challenge_timer += time_challenge_bonus
+        logging.info(f"Time Challenge: Added {time_challenge_bonus}s bonus, new timer: {time_challenge_timer}s")
+    elif current_game_mode == 'survival':
+        # Consume moves and resources
+        survival_moves -= 1
+        survival_resource -= 5
+        if survival_moves <= 0 or survival_resource <= 0:
+            GameOver()
+            logging.info(f"Survival Mode: Game Over - moves: {survival_moves}, resource: {survival_resource}")
+    
     tile.reveal()
     if tile.type != 0:
         if tile.type == -1:
@@ -754,7 +1041,10 @@ def reveal(tile):
                             currents.append(n)
                         n.reveal()
                         revealed_tiles += 1
-                currents.remove(t)
+                        # Apply mode-specific logic for each revealed tile
+                        if current_game_mode == 'time_challenge':
+                            time_challenge_timer += time_challenge_bonus
+                    currents.remove(t)
         if revealed_tiles > 4:
             set_screen_shake(calculate_screen_shake_timer(revealed_tiles))
         if check_all_revealed():
@@ -762,10 +1052,24 @@ def reveal(tile):
 
 
 def flag(tile):
-    global first_click, start_time
+    global first_click, start_time, time_challenge_timer, survival_moves, survival_resource
     if first_click:
         first_click = False
         start_time = time()
+    
+    # Apply mode-specific logic for flagging
+    if current_game_mode == 'time_challenge' and tile.flaged:
+        # Penalty for wrong flag (only if we're unflagging a non-mine)
+        if tile.type != -1:
+            time_challenge_timer -= time_challenge_penalty
+            logging.info(f"Time Challenge: Penalty {time_challenge_penalty}s for wrong flag, new timer: {time_challenge_timer}s")
+    elif current_game_mode == 'survival':
+        # Consume resources for flagging
+        survival_resource -= 2
+        if survival_resource <= 0:
+            GameOver()
+            logging.info(f"Survival Mode: Game Over - resource: {survival_resource}")
+    
     tile.flaged = not tile.flaged
     if sound:
         if tile.flaged:
@@ -795,9 +1099,72 @@ def chord(tile):
             GameOver()
 
 
+def load_puzzle(puzzle_name):
+    """Load a preset puzzle from puzzle_presets"""
+    global Map, rows, cols, current_mines, first_click, game_over, safe_tile
+    
+    if puzzle_name not in puzzle_presets:
+        logging.error(f"Puzzle {puzzle_name} not found")
+        return False
+    
+    puzzle = puzzle_presets[puzzle_name]
+    puzzle_map = puzzle['map']
+    
+    rows = len(puzzle_map)
+    cols = len(puzzle_map[0]) if rows > 0 else 0
+    
+    # Create map from puzzle data
+    Map = [[Tile(x, y) for x in range(cols)] for y in range(rows)]
+    
+    mines = 0
+    for y in range(rows):
+        for x in range(cols):
+            tile_type = puzzle_map[y][x]
+            Map[y][x].set_type(tile_type)
+            Map[y][x].set_difficulty(2)  # Medium difficulty particles
+            if tile_type == -1:
+                mines += 1
+    
+    # Set neighbours
+    for y in range(rows):
+        for x in range(cols):
+            Map[y][x].neighbours = Map[y][x].get_neighbours(Map, cols, rows)
+    
+    current_mines = mines
+    first_click = True
+    game_over = False
+    safe_tile = None
+    logging.info(f"Loaded puzzle {puzzle_name}: {rows}x{cols}, {mines} mines")
+    return True
+
+def verify_puzzle_solution():
+    """Verify if the puzzle solution is correct"""
+    if current_puzzle is None:
+        return False
+    
+    # Check if all mines are flagged and all non-mines are revealed
+    for y in range(rows):
+        for x in range(cols):
+            tile = Map[y][x]
+            if tile.type == -1:
+                if not tile.flaged:
+                    return False
+            else:
+                if not tile.revealed:
+                    return False
+    
+    logging.info(f"Puzzle {current_puzzle} solved correctly")
+    return True
+
 def reset(): # reset all with the reload button
     global Map, rows, cols, current_mines, first_click, game_over, safe_tile
-    Map, rows, cols, current_mines, safe_tile = set_level(dc.diff_nb)
+    
+    # Handle different modes for reset
+    if current_game_mode == 'puzzle' and current_puzzle is not None:
+        load_puzzle(current_puzzle)
+    else:
+        Map, rows, cols, current_mines, safe_tile = set_level(dc.diff_nb)
+    
     if sound:
         r.refresh_sound.play()
 
@@ -810,14 +1177,23 @@ show_starting_tile = True
 sound = True
 particles = []
 key_timer = 0
+custom_editor = CustomRulesEditor()  # Custom rules editor
 
 try:
     sett = Settings()
     cam = Camera()
     dc = DifficultyChooser()
+    gmc = GameModeChooser()  # Game mode chooser
     
     while True:
         dt = clock.tick(30)
+        
+        # Update time challenge timer
+        if current_game_mode == 'time_challenge' and not game_over:
+            time_challenge_timer -= dt / 1000.0
+            if time_challenge_timer <= 0:
+                GameOver()
+                logging.info("Time Challenge: Game Over - Time expired")
         
         # process events
         keys = pygame.key.get_pressed()
@@ -959,6 +1335,10 @@ try:
         dc.update()
         dc.render(win)
         
+        # update and render game mode chooser drop-down menu
+        gmc.update()
+        gmc.render(win)
+        
         # update and render settings page
         if (left_click and settings_rect.collidepoint(mouse_pos)) or (keys[pygame.K_s] and key_timer <= 0):
             sett.toggle()
@@ -967,24 +1347,49 @@ try:
             sett.update()
             sett.render(win)
         
+        # Handle custom mode - open editor when mode is selected
+        if current_game_mode == 'custom' and not custom_editor.active:
+            custom_editor.toggle(True)
+        
+        # update and render custom rules editor
+        custom_editor.update()
+        custom_editor.render(win)
+        
         # render current mines
         blit_center(win, r.font.render(str(current_mines), True, COLOR), (WIN_SIZE[0]-(80 if dc.current_diff != 'easy' else 62), 17))
         
-        # render game time
-        if first_click:
-            start_time = time()
-        if not game_over:
-            img = r.font.render(str(ctime(time()-start_time)[14:19]), True, COLOR)
+        # render game time or mode-specific information
+        if current_game_mode == 'time_challenge':
+            # Render time challenge timer
+            timer_text = f"Time: {int(max(time_challenge_timer, 0))}s"
+            img = r.font.render(timer_text, True, COLOR)
+            blit_center(win, img, (WIN_SIZE[0]/2 + (52 if dc.current_diff == 'easy' else img.get_width()/2), 17))
+        elif current_game_mode == 'survival':
+            # Render survival mode info
+            survival_text = f"Moves: {survival_moves} | Res: {survival_resource}"
+            img = r.font.render(survival_text, True, COLOR)
+            blit_center(win, img, (WIN_SIZE[0]/2 + (52 if dc.current_diff == 'easy' else img.get_width()/2), 17))
         else:
-            img = r.font.render(str(ctime(final_time)[14:19]), True, COLOR)
-        
-        blit_center(win, img, (WIN_SIZE[0]/2 + (52 if dc.current_diff == 'easy' else img.get_width()/2), 17))
+            # Render classic game time
+            if first_click:
+                start_time = time()
+            if not game_over:
+                img = r.font.render(str(ctime(time()-start_time)[14:19]), True, COLOR)
+            else:
+                img = r.font.render(str(ctime(final_time)[14:19]), True, COLOR)
+            blit_center(win, img, (WIN_SIZE[0]/2 + (52 if dc.current_diff == 'easy' else img.get_width()/2), 17))
         
         # render menu icons
         blit_center(win, r.time_icon, (WIN_SIZE[0]/2 - (6 if dc.current_diff == 'easy' else r.time_icon.get_width()/2 + 10), 17))
         blit_center(win, r.flag_icon, (WIN_SIZE[0]-(80 if dc.current_diff != 'easy' else 55) - r.flag_icon.get_width() - 20, 17))
         win.blit(r.settings_icon, settings_rect)
         win.blit(r.reload_img, reload_rect)
+        
+        # Render cooperative mode info
+        if current_game_mode == 'coop':
+            coop_text = f"Player: {coop_current_player}"
+            coop_img = r.font.render(coop_text, True, COLOR)
+            win.blit(coop_img, (50, 5))
         
         # display controls
         if keys[pygame.K_k] and key_timer <= 0:
