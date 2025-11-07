@@ -1,0 +1,51 @@
+{
+    "difficulty": "medium",
+    "start_time": "2025-11-07T11:58:16.540677",
+    "actions": [
+        {
+            "type": "reveal",
+            "x": 0,
+            "y": 12,
+            "timestamp": 0.0
+        },
+        {
+            "type": "reveal",
+            "x": 7,
+            "y": 5,
+            "timestamp": 0.40390849113464355
+        },
+        {
+            "type": "reveal",
+            "x": 8,
+            "y": 8,
+            "timestamp": 0.6398425102233887
+        },
+        {
+            "type": "reveal",
+            "x": 8,
+            "y": 9,
+            "timestamp": 0.8394079208374023
+        },
+        {
+            "type": "reveal",
+            "x": 7,
+            "y": 8,
+            "timestamp": 1.006744623184204
+        },
+        {
+            "type": "reveal",
+            "x": 7,
+            "y": 6,
+            "timestamp": 1.2083015441894531
+        },
+        {
+            "type": "reveal",
+            "x": 5,
+            "y": 3,
+            "timestamp": 1.3735401630401611
+        }
+    ],
+    "end_time": "2025-11-07T11:58:17.923751",
+    "result": "lose",
+    "final_time": 1.3735401630401611
+}

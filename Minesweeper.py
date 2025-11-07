@@ -6,6 +6,23 @@ from os.path import join
 from os import name
 from sys import exit
 import pygame
+import json
+import os
+from datetime import datetime
+
+# 导入游戏统计模块
+from game_stats import GameStats
+# 导入游戏回放模块
+from game_replay import GameReplay
+# 导入游戏分析模块
+from game_analysis import init_game_analysis
+
+# 初始化统计系统
+game_stats = GameStats()
+# 初始化游戏回放系统
+game_replay = GameReplay()
+# 初始化游戏分析系统
+game_analysis = init_game_analysis(game_stats)
 
 
 if name == 'nt':
@@ -717,6 +734,42 @@ def Win():
     game_over = True
     if sound:
         r.win_sound.play()
+    
+    # 计算游戏结果
+    difficulty = dc.current_diff
+    won = True
+    time_taken = final_time
+    
+    # 检查是否是完美游戏（无失误）
+    perfect = True
+    for y, row in enumerate(Map):
+        for x, tile in enumerate(row):
+            if tile.type != -1 and not tile.revealed:
+                perfect = False
+                break
+        if not perfect:
+            break
+    
+    # 检查是否所有地雷都被正确标记
+    flags_correct = True
+    total_mines = levels['mines'][dc.diff_nb]
+    correct_flags = 0
+    for y, row in enumerate(Map):
+        for x, tile in enumerate(row):
+            if tile.type == -1 and tile.flaged:
+                correct_flags += 1
+            elif tile.type != -1 and tile.flaged:
+                flags_correct = False
+                break
+        if not flags_correct:
+            break
+    
+    # 停止记录游戏回放
+    game_replay.stop_recording("win", time_taken)
+    
+    # 保存游戏结果到统计系统
+    game_stats.add_game_result(difficulty, won, time_taken, perfect, flags_correct)
+    print(f"游戏结束: 胜利, 难度: {difficulty}, 时间: {time_taken:.2f}秒, 完美: {perfect}, 标记正确: {flags_correct}")
 
 
 def GameOver():
@@ -730,6 +783,17 @@ def GameOver():
         for x, tile in enumerate(row):
             if tile.type == -1:
                 tile.reveal()
+    
+    # 保存游戏结果到统计系统
+    difficulty = dc.current_diff
+    won = False
+    time_taken = final_time
+    
+    # 停止记录游戏回放
+    game_replay.stop_recording("lose", time_taken)
+    
+    game_stats.add_game_result(difficulty, won, time_taken, False, False)
+    print(f"游戏结束: 失败, 难度: {difficulty}, 时间: {time_taken:.2f}秒")
 
 
 def reveal(tile):
@@ -737,6 +801,14 @@ def reveal(tile):
     if first_click:
         first_click = False
         start_time = time()
+        # 开始记录游戏回放
+        game_replay.start_recording(dc.current_diff)
+    
+    # 记录操作
+    if not game_over:
+        timestamp = time() - start_time
+        game_replay.record_action("reveal", tile.x, tile.y, timestamp)
+    
     tile.reveal()
     if tile.type != 0:
         if tile.type == -1:
@@ -766,6 +838,14 @@ def flag(tile):
     if first_click:
         first_click = False
         start_time = time()
+        # 开始记录游戏回放
+        game_replay.start_recording(dc.current_diff)
+    
+    # 记录操作
+    if not game_over:
+        timestamp = time() - start_time
+        game_replay.record_action("flag", tile.x, tile.y, timestamp)
+    
     tile.flaged = not tile.flaged
     if sound:
         if tile.flaged:
@@ -782,6 +862,11 @@ def chord(tile):
         if t.flaged:
             flaged_neighbours += 1
     if flaged_neighbours == tile.type:
+        # 记录操作
+        if not game_over:
+            timestamp = time() - start_time
+            game_replay.record_action("chord", tile.x, tile.y, timestamp)
+        
         if sound:
             r.click_sound.play()
         mines = False
@@ -797,7 +882,15 @@ def chord(tile):
 
 def reset(): # reset all with the reload button
     global Map, rows, cols, current_mines, first_click, game_over, safe_tile
+    
+    # 记录操作
+    if not game_over and 'start_time' in globals():
+        timestamp = time() - start_time
+        game_replay.record_action("reset", 0, 0, timestamp)
+    
     Map, rows, cols, current_mines, safe_tile = set_level(dc.diff_nb)
+    first_click = True
+    game_over = False
     if sound:
         r.refresh_sound.play()
 
