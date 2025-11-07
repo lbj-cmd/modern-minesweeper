@@ -6,6 +6,9 @@ from os.path import join
 from os import name
 from sys import exit
 import pygame
+import localization
+import datetime
+from game_stats import GameStats
 
 
 if name == 'nt':
@@ -23,7 +26,7 @@ win = pygame.display.set_mode(WIN_SIZE)
 
 display = pygame.Surface(WIN_SIZE)
 
-pygame.display.set_caption('Minesweeper')
+pygame.display.set_caption(localization.get_text('game_title'))
 pygame.display.set_icon(pygame.image.load(join('asset', 'logos', 'logo2.png')))
 
 clock = pygame.time.Clock()
@@ -151,24 +154,37 @@ def create_theme_preview(theme):
 
 class RessourceManager():
     def __init__(self):
+        print(f"[LOCALIZATION] 正在加载资源，当前语言: {localization.current_language}")
         self.font = pygame.font.Font(join('asset', 'font', 'JetBrainsMono-SemiBold.ttf'), 25)
         self.font_small = pygame.font.Font(join('asset', 'font', 'JetBrainsMono-SemiBold.ttf'), 20)
         
         self.mine_img = pygame.image.load(join('asset', 'images', 'mine.png')).convert_alpha()
+        print(f"[LOCALIZATION] 已加载资源: mine.png")
         
         self.reload_img = pygame.transform.scale(pygame.image.load(join('asset', 'icons', 'reload_icon.png')), (25, 25)).convert_alpha()
+        print(f"[LOCALIZATION] 已加载资源: reload_icon.png")
         self.settings_icon = pygame.transform.scale(pygame.image.load(join('asset', 'icons', 'settings_icon.png')), (22, 22)).convert_alpha()
+        print(f"[LOCALIZATION] 已加载资源: settings_icon.png")
         self.flag_icon = pygame.image.load(join('asset', 'icons', 'flag_icon.png')).convert_alpha()
+        print(f"[LOCALIZATION] 已加载资源: flag_icon.png")
         self.time_icon =  pygame.transform.scale(pygame.image.load(join('asset', 'icons', 'time_icon.png')), (20, 23)).convert_alpha()
+        print(f"[LOCALIZATION] 已加载资源: time_icon.png")
         
         self.theme_preview_bkg = pygame.image.load(join('asset', 'logos', 'theme_preview_bkg.png')).convert()
+        print(f"[LOCALIZATION] 已加载资源: theme_preview_bkg.png")
         
         self.refresh_sound = load_sound('refresh.mp3', 0.2)
+        print(f"[LOCALIZATION] 已加载资源: refresh.mp3")
         self.click_sound = load_sound('click_sound.wav', 0.6)
+        print(f"[LOCALIZATION] 已加载资源: click_sound.wav")
         self.exp_sound = load_sound('explosion_sound.wav')
+        print(f"[LOCALIZATION] 已加载资源: explosion_sound.wav")
         self.flag_sound = load_sound('flag_sound.wav', 0.2)
+        print(f"[LOCALIZATION] 已加载资源: flag_sound.wav")
         self.unflag_sound = load_sound('unflag_sound.wav', 0.5)
+        print(f"[LOCALIZATION] 已加载资源: unflag_sound.wav")
         self.win_sound = load_sound('win_sound.wav', 0.9)
+        print(f"[LOCALIZATION] 已加载资源: win_sound.wav")
 
 r = RessourceManager()
 
@@ -196,8 +212,9 @@ for theme in themes:
         for opt in themes[0]:
             if not opt in themes[theme]:
                 themes[theme][opt] = themes[0][opt]
-        name = 'theme '+str(theme) if themes[theme]['name'] == 'theme' else themes[theme]['name']
-        themes[theme]['name_rendered'] = r.font_small.render(name, True, COLOR)
+        theme_name = themes[theme]['name']
+        localized_name = localization.get_text(theme_name) if theme_name in localization.localized_texts[localization.current_language] else theme_name
+        themes[theme]['name_rendered'] = r.font_small.render(localized_name, True, COLOR)
         themes[theme]['numerals'] = create_numbers(themes[theme])
         themes[theme]['flag_img'] = pygame.image.load(join('asset', 'images', themes[theme]['flag'])).convert_alpha()
         themes[theme]['img'] = create_theme_preview(themes[theme])
@@ -311,10 +328,10 @@ class DifficultyChooser():
     def  __init__(self):
         c = COLOR
         self.images = {
-            'easy':  r.font.render('easy', True, c),
-            'medium': r.font.render('medium', True, c),
-            'hard': r.font.render('hard', True, c),
-            'extreme': r.font.render('extreme', True, c)
+            'easy':  r.font.render(localization.get_text('difficulty_easy'), True, c),
+            'medium': r.font.render(localization.get_text('difficulty_medium'), True, c),
+            'hard': r.font.render(localization.get_text('difficulty_hard'), True, c),
+            'extreme': r.font.render(localization.get_text('difficulty_extreme'), True, c)
             }
         self.image = pygame.Surface(WIN_SIZE, pygame.SRCALPHA)
         self.rect = self.images['extreme'].get_rect()
@@ -398,7 +415,7 @@ class DifficultyChooser():
 
 class SwitchButton():
     def __init__(self, text, center, activated=True):
-        self.text_img = r.font_small.render(text, True, COLOR)
+        self.text_img = r.font_small.render(localization.get_text(text), True, COLOR)
         self.img_rect = self.text_img.get_rect()
         self.rect = pygame.Rect(0, 0, 50, 25)
         self.state = activated
@@ -440,14 +457,21 @@ class Settings():
         self.safe_tile_button = SwitchButton('safe starting tile', (self.rect.left + 240, self.rect.top + 65))
         self.active = False
         self.themes_nb = len(themes)
+        
+        # 语言选择器
+        self.language_rect = pygame.Rect(35, 30, 150, 25)
+        self.language_options = localization.supported_languages
+        self.language_index = self.language_options.index(localization.current_language)
+        self.language_expanded = False
+        self.language_opt_size = 25
     
     def setup_ui(self):
         self.image.fill((0, 0, 0, 140))
-        self.image.blit(r.font.render('Themes :', True, COLOR), (20, 90))
+        self.image.blit(r.font.render(localization.get_text('themes'), True, COLOR), (20, 90))
         close_button_img = r.font.render('x', True, COLOR)
         self.close_rect = close_button_img.get_rect(topleft=(self.image.get_width() - 32, 10))
         self.image.blit(close_button_img, self.close_rect)
-        controls_img = r.font_small.render('Controls', True, COLOR)
+        controls_img = r.font_small.render(localization.get_text('controls'), True, COLOR)
         self.controls_rect = controls_img.get_rect(topleft=(self.rect.left + 20, self.rect.bottom - 45))
         self.image.blit(controls_img, (20, self.rect.height - 45))
         self.image2 = pygame.Surface((350, 350), pygame.SRCALPHA)
@@ -461,7 +485,7 @@ class Settings():
     
     def show_keys(self):
         from tkinter import messagebox
-        messagebox.showinfo('Controls', controls_text)
+        messagebox.showinfo(localization.get_text('controls'), localization.get_text('controls_text'))
     
     def toggle(self, state=None):
         if state is not None:
@@ -493,6 +517,42 @@ class Settings():
             if self.safe_tile_button.update():
                 show_starting_tile = not show_starting_tile
             
+            # 语言选择器更新
+            language_rect_abs = pygame.Rect(self.language_rect.x + self.rect.left, self.language_rect.y + self.rect.top, self.language_rect.width, self.language_rect.height)
+            if language_rect_abs.collidepoint(mouse_pos):
+                ui_hovered = True
+                if left_click:
+                    self.language_expanded = not self.language_expanded
+            
+            if self.language_expanded:
+                for i in range(len(self.language_options)):
+                    opt_rect = pygame.Rect(self.language_rect.x + self.rect.left, self.language_rect.y + self.rect.top + (i+1)*self.language_opt_size, self.language_rect.width, self.language_opt_size)
+                    if opt_rect.collidepoint(mouse_pos):
+                        ui_hovered = True
+                        if left_click:
+                            # 切换语言
+                            new_lang = self.language_options[i]
+                            localization.set_language(new_lang)
+                            self.language_index = i
+                            self.language_expanded = False
+                            # 重新加载所有本地化文本
+                            self.setup_ui()
+                            # 重新加载主题名称
+                            for theme in themes:
+                                if theme != 0:
+                                    theme_name = themes[theme]['name']
+                                    localized_name = localization.get_text(theme_name) if theme_name in localization.localized_texts[localization.current_language] else theme_name
+                                    themes[theme]['name_rendered'] = r.font_small.render(localized_name, True, COLOR)
+                            # 重新加载难度选择器文本
+                            dc.images = {
+                                'easy':  r.font.render(localization.get_text('difficulty_easy'), True, COLOR),
+                                'medium': r.font.render(localization.get_text('difficulty_medium'), True, COLOR),
+                                'hard': r.font.render(localization.get_text('difficulty_hard'), True, COLOR),
+                                'extreme': r.font.render(localization.get_text('difficulty_extreme'), True, COLOR)
+                            }
+                            # 更新游戏标题
+                            pygame.display.set_caption(localization.get_text('game_title'))
+            
             if self.close_rect.collidepoint(mouse_pos):
                 ui_hovered = True
                 if left_click:
@@ -515,6 +575,18 @@ class Settings():
     
     def render(self, surface):
         surface.blit(self.image, self.rect)
+        
+        # 渲染语言选择器
+        language_text = r.font_small.render(localization.current_language.upper(), True, COLOR)
+        blit_center(self.image2, language_text, (self.language_rect.centerx, self.language_rect.centery))
+        pygame.draw.rect(self.image2, COLOR, self.language_rect, 2)
+        
+        if self.language_expanded:
+            for i in range(len(self.language_options)):
+                opt_rect = pygame.Rect(self.language_rect.x, self.language_rect.y + (i+1)*self.language_opt_size, self.language_rect.width, self.language_opt_size)
+                opt_text = r.font_small.render(self.language_options[i].upper(), True, COLOR)
+                blit_center(self.image2, opt_text, (opt_rect.centerx, opt_rect.centery))
+                pygame.draw.rect(self.image2, COLOR, opt_rect, 2)
         
         if self.controls_rect.collidepoint(mouse_pos):
             pygame.draw.rect(surface, COLOR, (self.controls_rect.x, self.controls_rect.bottom - 2, self.controls_rect.width, 2))
@@ -607,8 +679,24 @@ class Camera():
 def set_level(difficulty):
     global WIN_SIZE, TILE_SIZE, win, display, settings_rect, first_click, game_over
     
+    # 检查文化适配配置
+    cultural_difficulty = localization.get_cultural_adaptation('difficulty_levels')
+    
     # load variables
-    rows = cols = levels['map'][difficulty]
+    if cultural_difficulty:
+        # 使用文化适配的难度设置
+        diff_key = ['easy', 'medium', 'hard', 'extreme'][difficulty-1]
+        if diff_key in cultural_difficulty:
+            rows = cols = cultural_difficulty[diff_key]['map_size']
+            max_mines = cultural_difficulty[diff_key]['mines']
+        else:
+            rows = cols = levels['map'][difficulty]
+            max_mines = levels['mines'][difficulty]
+    else:
+        # 使用默认难度设置
+        rows = cols = levels['map'][difficulty]
+        max_mines = levels['mines'][difficulty]
+    
     WIN_SIZE = [levels['win'][difficulty], levels['win'][difficulty] + 35]
     win = pygame.display.set_mode(WIN_SIZE)
     display = pygame.Surface((WIN_SIZE[0], WIN_SIZE[1] - 35))
@@ -624,7 +712,6 @@ def set_level(difficulty):
     
     # place mines
     mines = 0
-    max_mines = levels['mines'][difficulty]
     if 0: # debug : display all the numbers without mines
         for i  in range(1, 9):
             Map[1][i].set_type(i)
@@ -715,6 +802,33 @@ def Win():
     global game_over, final_time
     final_time = time()-start_time
     game_over = True
+    
+    # 保存游戏记录
+    total_tiles = rows * cols
+    mines_count = levels['mines'][dc.diff_nb]
+    revealed_tiles = sum(1 for row in Map for tile in row if tile.revealed)
+    flaged_tiles = sum(1 for row in Map for tile in row if tile.flaged)
+    
+    start_datetime = datetime.datetime.fromtimestamp(start_time)
+    end_datetime = datetime.datetime.fromtimestamp(start_time + final_time)
+    
+    record_id = game_stats.save_game_record(
+        difficulty=dc.current_diff,
+        start_time=start_datetime.strftime('%Y-%m-%d %H:%M:%S'),
+        end_time=end_datetime.strftime('%Y-%m-%d %H:%M:%S'),
+        duration=int(final_time),
+        result='win',
+        total_tiles=total_tiles,
+        mines_count=mines_count,
+        revealed_tiles=revealed_tiles,
+        flaged_tiles=flaged_tiles,
+        clicks_count=clicks_count,
+        errors_count=errors_count
+    )
+    
+    # 保存回放数据
+    game_stats.save_game_replay(record_id, replay_data)
+    
     if sound:
         r.win_sound.play()
 
@@ -723,6 +837,33 @@ def GameOver():
     global game_over, final_time
     final_time = time()-start_time
     game_over = True
+    
+    # 保存游戏记录
+    total_tiles = rows * cols
+    mines_count = levels['mines'][dc.diff_nb]
+    revealed_tiles = sum(1 for row in Map for tile in row if tile.revealed)
+    flaged_tiles = sum(1 for row in Map for tile in row if tile.flaged)
+    
+    start_datetime = datetime.datetime.fromtimestamp(start_time)
+    end_datetime = datetime.datetime.fromtimestamp(start_time + final_time)
+    
+    record_id = game_stats.save_game_record(
+        difficulty=dc.current_diff,
+        start_time=start_datetime.strftime('%Y-%m-%d %H:%M:%S'),
+        end_time=end_datetime.strftime('%Y-%m-%d %H:%M:%S'),
+        duration=int(final_time),
+        result='lose',
+        total_tiles=total_tiles,
+        mines_count=mines_count,
+        revealed_tiles=revealed_tiles,
+        flaged_tiles=flaged_tiles,
+        clicks_count=clicks_count,
+        errors_count=errors_count
+    )
+    
+    # 保存回放数据
+    game_stats.save_game_replay(record_id, replay_data)
+    
     if sound:
         r.exp_sound.play()
     set_screen_shake(1000)
@@ -733,10 +874,18 @@ def GameOver():
 
 
 def reveal(tile):
-    global first_click, start_time
+    global first_click, start_time, clicks_count, errors_count, replay_data
     if first_click:
         first_click = False
         start_time = time()
+    clicks_count += 1
+    # 记录回放数据
+    replay_data.append({
+        'timestamp': int((time() - start_time) * 1000),
+        'type': 'reveal',
+        'x': tile.x,
+        'y': tile.y
+    })
     tile.reveal()
     if tile.type != 0:
         if tile.type == -1:
@@ -762,10 +911,18 @@ def reveal(tile):
 
 
 def flag(tile):
-    global first_click, start_time
+    global first_click, start_time, clicks_count, replay_data
     if first_click:
         first_click = False
         start_time = time()
+    clicks_count += 1
+    # 记录回放数据
+    replay_data.append({
+        'timestamp': int((time() - start_time) * 1000),
+        'type': 'flag',
+        'x': tile.x,
+        'y': tile.y
+    })
     tile.flaged = not tile.flaged
     if sound:
         if tile.flaged:
@@ -777,6 +934,18 @@ def flag(tile):
 
 
 def chord(tile):
+    global first_click, start_time, clicks_count, errors_count, replay_data
+    if first_click:
+        first_click = False
+        start_time = time()
+    clicks_count += 1
+    # 记录回放数据
+    replay_data.append({
+        'timestamp': int((time() - start_time) * 1000),
+        'type': 'chord',
+        'x': tile.x,
+        'y': tile.y
+    })
     flaged_neighbours = 0
     for t in tile.neighbours:
         if t.flaged:
@@ -797,10 +966,20 @@ def chord(tile):
 
 def reset(): # reset all with the reload button
     global Map, rows, cols, current_mines, first_click, game_over, safe_tile
+    global clicks_count, errors_count, replay_data
     Map, rows, cols, current_mines, safe_tile = set_level(dc.diff_nb)
+    clicks_count = 0
+    errors_count = 0
+    replay_data = []
     if sound:
         r.refresh_sound.play()
 
+
+# 游戏统计变量
+game_stats = GameStats()
+clicks_count = 0
+errors_count = 0
+replay_data = []
 
 # Game Loop -------------------------------------------------------------------
 
@@ -868,6 +1047,9 @@ try:
             win.fill('black')
         else:
             offset = (0, 35) # to draw the board under the menu bar
+        
+        # RTL布局支持
+        is_rtl = localization.is_rtl()
         
         # check if the menu is hovered
         ui_hovered = False
