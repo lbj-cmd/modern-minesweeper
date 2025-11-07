@@ -6,6 +6,8 @@ from os.path import join
 from os import name
 from sys import exit
 import pygame
+import json
+from save_system import save_system, SaveMode
 
 
 if name == 'nt':
@@ -450,6 +452,16 @@ class Settings():
         controls_img = r.font_small.render('Controls', True, COLOR)
         self.controls_rect = controls_img.get_rect(topleft=(self.rect.left + 20, self.rect.bottom - 45))
         self.image.blit(controls_img, (20, self.rect.height - 45))
+        
+        # 存档和导入存档按钮
+        save_button_img = r.font_small.render('Save Game', True, COLOR)
+        self.save_button_rect = save_button_img.get_rect(topleft=(20, 30))
+        self.image.blit(save_button_img, self.save_button_rect)
+        
+        import_button_img = r.font_small.render('Import Save', True, COLOR)
+        self.import_button_rect = import_button_img.get_rect(topleft=(20, 65))
+        self.image.blit(import_button_img, self.import_button_rect)
+        
         self.image2 = pygame.Surface((350, 350), pygame.SRCALPHA)
     
     def win_adapt(self):
@@ -493,7 +505,22 @@ class Settings():
             if self.safe_tile_button.update():
                 show_starting_tile = not show_starting_tile
             
-            if self.close_rect.collidepoint(mouse_pos):
+            if self.save_button_rect.collidepoint(mouse_pos):
+                ui_hovered = True
+                if left_click:
+                    game_state = get_game_state()
+                    save_system.manual_save(game_state)
+            elif self.import_button_rect.collidepoint(mouse_pos):
+                ui_hovered = True
+                if left_click:
+                    # 导入存档功能，这里需要实现文件选择对话框
+                    from tkinter import filedialog
+                    filename = filedialog.askopenfilename(filetypes=[('Save Files', '*.sav')])
+                    if filename:
+                        success, saved_state = save_system.load_game(filename)
+                        if success:
+                            load_game_state(saved_state)
+            elif self.close_rect.collidepoint(mouse_pos):
                 ui_hovered = True
                 if left_click:
                     self.toggle(False)
@@ -795,6 +822,74 @@ def chord(tile):
             GameOver()
 
 
+def get_game_state():
+    """获取当前游戏状态"""
+    # 转换地图数据为可序列化格式
+    map_data = []
+    for y, row in enumerate(Map):
+        map_row = []
+        for x, tile in enumerate(row):
+            map_row.append({
+                'x': tile.x,
+                'y': tile.y,
+                'type': tile.type,
+                'revealed': tile.revealed,
+                'flaged': tile.flaged,
+                'color': tile.color,
+                'particle_nb': tile.particle_nb,
+                'particle_color': tile.particle_color
+            })
+        map_data.append(map_row)
+    
+    # 获取当前游戏时间
+    current_time = 0
+    if not first_click:
+        if not game_over:
+            current_time = time() - start_time
+        else:
+            current_time = final_time
+    
+    # 构建游戏状态字典
+    game_state = {
+        'difficulty': dc.current_diff,
+        'rows': rows,
+        'cols': cols,
+        'current_mines': current_mines,
+        'first_click': first_click,
+        'game_over': game_over,
+        'game_time': current_time,
+        'map': map_data,
+        'show_starting_tile': show_starting_tile,
+        'sound': sound,
+        'theme': None  # 需要在主题系统中添加当前主题的跟踪
+    }
+    
+    return game_state
+
+def load_game_state(saved_state):
+    """加载游戏状态"""
+    global Map, rows, cols, current_mines, first_click, game_over, show_starting_tile, sound
+    
+    # 设置基本游戏参数
+    dc.set_difficulty(saved_state['difficulty'])
+    rows = saved_state['rows']
+    cols = saved_state['cols']
+    current_mines = saved_state['current_mines']
+    first_click = saved_state['first_click']
+    game_over = saved_state['game_over']
+    show_starting_tile = saved_state['show_starting_tile']
+    sound = saved_state['sound']
+    
+    # 重建地图
+    for y, row in enumerate(saved_state['map']):
+        for x, tile_data in enumerate(row):
+            tile = Map[y][x]
+            tile.revealed = tile_data['revealed']
+            tile.flaged = tile_data['flaged']
+            tile.color = tile_data['color']
+    
+    return True
+
 def reset(): # reset all with the reload button
     global Map, rows, cols, current_mines, first_click, game_over, safe_tile
     Map, rows, cols, current_mines, safe_tile = set_level(dc.diff_nb)
@@ -810,6 +905,8 @@ show_starting_tile = True
 sound = True
 particles = []
 key_timer = 0
+last_auto_save_time = 0
+AUTO_SAVE_INTERVAL = 300  # 5分钟自动存档一次
 
 try:
     sett = Settings()
@@ -818,6 +915,13 @@ try:
     
     while True:
         dt = clock.tick(30)
+        
+        # 自动存档逻辑
+        current_time = time()
+        if current_time - last_auto_save_time > AUTO_SAVE_INTERVAL:
+            game_state = get_game_state()
+            save_system.auto_save(game_state)
+            last_auto_save_time = current_time
         
         # process events
         keys = pygame.key.get_pressed()
@@ -856,6 +960,23 @@ try:
             if keys[pygame.K_t]:
                 show_starting_tile = not show_starting_tile
                 sett.safe_tile_button.toggle()
+                key_timer = 400
+            # 存档快捷键
+            if keys[pygame.K_F6]:
+                game_state = get_game_state()
+                save_system.quick_save(game_state)
+                key_timer = 400
+            if keys[pygame.K_F7]:
+                game_state = get_game_state()
+                save_system.manual_save(game_state)
+                key_timer = 400
+            # 加载快捷键
+            if keys[pygame.K_F8]:
+                save_files = save_system.get_save_files()
+                if save_files:
+                    success, saved_state = save_system.load_game(save_files[0])
+                    if success:
+                        load_game_state(saved_state)
                 key_timer = 400
         
         # calculate screen shake and determine global offset
